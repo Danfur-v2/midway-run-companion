@@ -240,10 +240,11 @@ const say = (items, cls) => items.length ? `<ul class="say${cls ? " " + cls : ""
 const ticket = (code, kind, name, shop) => `<div class="ticket${shop ? " shop" : ""}"><div class="code">${code}</div><div class="what"><div class="kind">${esc(kind)}</div><div class="name">${esc(name)}</div></div></div>`;
 
 const build = () => (hero().build && hero().build.steps) || [];
+const bests = () => (hero().build && hero().build.best) || [];
 const owned = () => state.have[state.hero] || (state.have[state.hero] = []);
 function current() {
   const b = build(), have = owned(), t = state.target[state.hero];
-  return b.find(s => s.n === t && !have.includes(s.n)) || b.find(s => !have.includes(s.n)) || null;
+  return b.concat(bests()).find(s => s.n === t && !have.includes(s.n)) || b.find(s => !have.includes(s.n)) || null;
 }
 function ticksFor(item) {
   const all = state.ticks[state.hero] || (state.ticks[state.hero] = {});
@@ -258,10 +259,11 @@ function starts(n) {
   return a.start.filter(r => r[1] >= 60 && (high ? r[5] : r[3]) != null).sort((x, y) => high ? y[5] - x[5] : y[3] - x[3]).slice(0, n);
 }
 function skillLine() {
-  const s = hero().skills || [], ult = s[5], last = {};
-  s.forEach((n, i) => { if (n !== ult) last[n] = i; });
-  const order = Object.keys(last).sort((a, b) => last[a] - last[b]);
-  return order.length ? `Max <b>${esc(order[0])}</b> first, then ${order.slice(1).map(esc).join(", then ")}. Take <b>${esc(ult)}</b> whenever you can.` : "";
+  const s = hero().skills || [], ult = s[5], at = {};
+  s.forEach((n, i) => { if (n !== ult) (at[n] = at[n] || []).push(i); });
+  const third = n => at[n][Math.min(2, at[n].length - 1)];   // when the ability gets its third point
+  const order = Object.keys(at).sort((a, b) => third(a) - third(b));
+  return order.length ? `Points in <b>${esc(order[0])}</b> first, then ${order.slice(1).map(esc).join(", then ")}. Take <b>${esc(ult)}</b> whenever you can.` : "";
 }
 function deathLine(r) {
   const g = state.level <= 3 ? 0 : state.level <= 5 ? 1 : 2;
@@ -281,11 +283,11 @@ function heroScreen() {
     <div class="choices">${HEROES.map(h => `<button type="button" class="choice" data-hero="${esc(h)}">${esc(h)}</button>`).join("")}</div>
     <button type="button" class="linkish" data-level="0">Change level (${LEVELS[state.level]})</button>`;
 }
-function buildList(pick) {
+function buildList(pick, list) {
   const have = owned(), cur = current();
-  return `<ol class="order">${build().map(s => {
+  return `<ol class="order">${(list || build()).map(s => {
     const cls = have.includes(s.n) ? "have" : "";
-    const inner = `${esc(s.n)}<span>${cur && cur.n === s.n && pick ? "buying now" : gold(s.c)}</span>`;
+    const inner = `${esc(s.n)}<span>${cur && cur.n === s.n && pick ? "buying now" : list ? "+" + s.d.toFixed(1) + " win" : gold(s.c)}</span>`;
     return pick ? `<li class="${cls}"><button type="button" class="pickable" data-target="${esc(s.n)}">${inner}</button></li>` : `<li class="${cls}">${inner}</li>`;
   }).join("")}</ol>`;
 }
@@ -295,7 +297,10 @@ function startScreen() {
   if (picks.length) html += `<div class="block"><div class="label">Starting souvenir: take the first one you are offered</div>
     <ol class="order">${picks.map(r => `<li>${esc(r[0])}</li>`).join("")}</ol></div>`;
   html += `<div class="block"><div class="label">Your items, in this order</div>${buildList(false)}
-    <p class="note">The order winning ${esc(state.hero)} players finish them in. Each shop shows you one at a time.</p></div>`;
+    <p class="note">The most picked ${esc(state.hero)} items on midwaystats, in the order winners finish them. Each shop shows you one at a time.</p></div>`;
+  const top = bests().slice(0, 3);
+  if (top.length) html += `<div class="block"><div class="label">Even better, if a shop offers one</div><ol class="order">${top.map(x => `<li>${esc(x.n)}<span>+${x.d.toFixed(1)} win</span></li>`).join("")}</ol>
+    <p class="note">Rarer items that raise the win rate the most. Switch to one with "Buy a different item" in any shop.</p></div>`;
   if (sk) html += `<div class="block"><div class="label">Skills</div><p>${sk}</p></div>`;
   return html;
 }
@@ -320,11 +325,13 @@ function shopScreen(s) {
   let html = ticket(r.code, r.stage + " · shop", r.boss ? "Shop after the boss" : "Shop after " + r.name, true);
   if (!b.length) return html + `<p class="note">No build order for this hero yet.</p>` + say(r.shop, "small");
   if (!item) {
-    const ex = (hero().build.extras || []).filter(e => (e.c || 0) >= 2500);
-    html += `<div class="tip"><b>Your build is done.</b> Spend gold on lives first${ex.length ? ", then on one of these" : ""}.</div>`;
-    if (ex.length) html += `<ol class="order">${ex.map(e => `<li>${esc(e.n)}<span>${gold(e.c)}</span></li>`).join("")}</ol>`;
+    const ex = bests().filter(e => !owned().includes(e.n));
+    html += `<div class="tip"><b>Your build is done.</b> Spend gold on lives first${ex.length ? ", then pick one of these" : ""}.</div>`;
+    if (ex.length) html += buildList(true, ex);
   } else {
     const idx = b.indexOf(item) + 1;
+    const tag = idx ? `item ${idx} of ${b.length}` : "your own pick";
+    const why = item.p != null ? ` · in ${Math.round(item.p)}% of builds` : "";
     let left = item.c, cheapest = null;
     const rows = item.parts.map((p, k) => {
       const done = partDone(item, p, k);
@@ -332,7 +339,7 @@ function shopScreen(s) {
       const sub = p.own ? (done ? "you already have it" : "an earlier item of your build") : p.sub ? "made of " + p.sub.map(x => `${esc(x.n)} ${gold(x.c)}`).join(" + ") : "";
       return `<button type="button" class="part" data-part="${k}" aria-pressed="${done}"${p.own ? " disabled" : ""}><span class="box">✓</span><span><span class="pn">${esc(p.n)}</span>${sub ? `<span class="sub">${sub}</span>` : ""}</span><span class="pc">${gold(p.c)}</span></button>`;
     }).join("");
-    html += `<div class="block"><div class="label">Buy next · item ${idx} of ${b.length}</div>
+    html += `<div class="block"><div class="label">Buy next · ${tag}${why}</div>
       <div class="item"><div class="item-head"><h2>${esc(item.n)}</h2><span class="cost">${gold(item.c)}</span></div>
       ${rows}
       <div class="item-foot">${item.parts.length ? `<div class="left">Still to pay<b>${gold(Math.max(0, left))}</b></div>` : ""}
@@ -343,7 +350,8 @@ function shopScreen(s) {
     if (item.into) html += `<p class="note">Keep it: it becomes ${esc(item.into)} later.</p>`;
   }
   html += say(r.shop.concat(r.last ? ["Reroll only here, and only for one item you need."] : ["No rerolls."]), "small");
-  html += `<div><details${state.list ? " open" : ""} id="list"><summary>Buy a different item</summary><div class="in"><p class="note">Tap the one you want to work on. One item at a time.</p>${buildList(true)}</div></details></div>`;
+  html += `<div><details${state.list ? " open" : ""} id="list"><summary>Buy a different item</summary><div class="in"><p class="note">Tap the one you want to work on. One item at a time.</p>${buildList(true)}
+    ${bests().length ? `<div class="label" style="margin-top:8px">Best, if the shop offers it</div>${buildList(true, bests())}` : ""}</div></details></div>`;
   return html;
 }
 function moreScreen() {
@@ -377,7 +385,7 @@ function moreScreen() {
     <li>Power to 3</li><li>Shop to 4</li><li>Power to 7</li><li>Resources to 2</li><li>Fortune to 4</li><li>Spells to 4</li><li>Attack to 8</li>
   </ol><p class="note">Never Survival 1 to 4, Fortune 5 to 8 or Shop 5 and up.</p></div></details>
   </div>
-  <p class="note">Item order: ${h.build ? h.build.runs : 0} recent winning ${esc(state.hero)} runs on midwaystats.com, ${esc(DATA.since || "")} to ${esc(DATA.updated || "")}. Rules and souvenirs: thewondercow's videos. Not official; a patch can change it.</p>`;
+  <p class="note">Items: the Most Picked and Best lists of the ${esc(state.hero)} page on midwaystats.com (${h.build ? gold(h.build.sample) : 0} sampled runs, ${esc(DATA.since || "")} to ${esc(DATA.updated || "")}). Order: ${h.build ? h.build.runs : 0} recent winning runs. Rules and souvenirs: thewondercow's videos. Not official; a patch can change it.</p>`;
 }
 
 /* ---------- render ---------- */

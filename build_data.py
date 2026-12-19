@@ -54,8 +54,8 @@ def purchases_of(hid):
     return [cache[str(m["match_id"])] for m in wins if str(m["match_id"]) in cache]
 
 
-def build_order(hid, recipes):
-    """The items winning runs build, in the order they finish them, each with its parts."""
+def build_order(hid, recipes, items):
+    """The hero's most picked items, in the order winning runs finish them, each with its parts."""
     runs = purchases_of(hid)
     n = len(runs)
     first = {}  # item_id -> first purchase time in each run that bought it
@@ -79,80 +79,65 @@ def build_order(hid, recipes):
     def is_built(iid):
         return bool(recipes.get(str(iid), {}).get("ways"))
 
-    def stands_alone(iid):
-        r = recipes.get(str(iid), {})
-        return not r.get("ways") and not r.get("into") and (r.get("cost") or 0) >= 1000
+    # ---- which items: the stats page's own lists, from its sample of 30+ minute runs ----
+    SHARD = 609
+    base = items["win_rate"]
+    rows = {r["item_id"]: r for r in items["final"]}
+    by_pick = sorted(rows.values(), key=lambda r: -r["pick_rate"])[:7]
+    picked = [r["item_id"] for r in by_pick if r["item_id"] != SHARD][:6]              # "Most Picked"
+    if SHARD in [r["item_id"] for r in by_pick[:6]]:
+        picked.append(SHARD)
+    by_gain = sorted((r for r in rows.values() if r["pick_rate"] >= 0.03), key=lambda r: base - r["win_rate"])[:7]
+    best = [r["item_id"] for r in by_gain if r["item_id"] != SHARD][:6]                 # "Best"
 
-    cands = [i for i in first if (is_built(i) or stands_alone(i)) and share[i] >= 0.2]
-    parts_of = {i: [c.get("item_id") for c in way_of(i) if c.get("item_id")] for i in cands}
+    # ---- in what order: when winning runs finish each item ----
+    def parts(iid):
+        return [c.get("item_id") for c in way_of(iid) if c.get("item_id")]
 
-    # one pair of boots: keep the most bought, drop the others and what is built from them
-    boots = [i for i in cands if any(recipes.get(str(p), {}).get("name") == "Boots of Speed" for p in parts_of[i])]
-    if len(boots) > 1:
-        keep = max(boots, key=lambda i: share[i])
-        gone = {i for i in boots if i != keep}
-        gone |= {i for i in cands if gone & set(parts_of[i])}
-        cands = [i for i in cands if i not in gone]
+    def at(iid):
+        return when.get(iid, 1e6 + (recipes.get(str(iid), {}).get("cost") or 0))  # never seen in the timelines: last
 
-    inside = {i: [j for j in cands if i in parts_of[j]] for i in cands}  # what each one is later built into
+    chosen = set(picked)
+    # a finished in-between item that most winners buy gets its own step when another item
+    # of the build is finished before it is upgraded (Crystalys, Dragon Lance, boots)
+    for i in first:
+        if i in chosen or share[i] < 0.5 or not is_built(i) or (recipes[str(i)].get("cost") or 0) < 1400:
+            continue
+        ups = [j for j in picked if i in parts(j)]
+        if "Boots of Speed" in [c["name"] for c in way_of(i)]:
+            chosen.add(i)  # boots come first, whatever they turn into later
+        elif ups and any(at(i) < at(g) < min(at(u) for u in ups) for g in picked if g not in ups):
+            chosen.add(i)
+    order = sorted(chosen, key=at)
 
-    def ancestors(iid, seen=None):
-        """Everything this item can end up inside, at any depth."""
-        seen = set() if seen is None else seen
-        for j in recipes.get(str(iid), {}).get("into") or []:
-            if j not in seen:
-                seen.add(j)
-                ancestors(j, seen)
-        return seen
-
-    def choose(nf):
-        finals = sorted((i for i in cands if not inside[i]), key=lambda i: -share[i])[:nf]
-        chosen = set(finals)
-        # an in-between item most winners buy gets its own step when another item is finished
-        # before it is upgraded, or when its upgrade is not part of this build at all
-        for i in cands:
-            if i in chosen or share[i] < 0.5:
-                continue
-            ups = [j for j in inside[i] if j in chosen]
-            if ups:
-                if any(when[i] < when[g] < min(when[u] for u in ups) for g in finals if g not in ups):
-                    chosen.add(i)
-            elif (recipes[str(i)].get("cost") or 0) >= 1400 and not (ancestors(i) & set(finals)):
-                chosen.add(i)
-        return chosen
-
-    # six inventory slots: count what is still held at the end (the Shard is eaten, not held)
-    for nf in range(6, 0, -1):
-        chosen = choose(nf)
-        held = [i for i in chosen if not any(j in chosen for j in inside[i]) and recipes[str(i)]["name"] != "Aghanim's Shard"]
-        if len(held) <= 6:
-            break
-    order = sorted(chosen, key=lambda i: when[i])
-
-    used = set()   # an earlier item goes into only one later item
-    into = {}
-    steps = []
-    for i in order:
+    def step(i, used=None, into=None):
         r = recipes[str(i)]
         ps = []
         for c in way_of(i):
             iid = c.get("item_id")
             p = {"n": c["name"], "c": c.get("cost")}
-            if iid in chosen and iid not in used and when[iid] <= when[i]:
-                p["own"] = 1  # an earlier step of the build
+            if used is not None and iid in chosen and iid not in used and at(iid) <= at(i):
+                p["own"] = 1  # an earlier step of the build; it goes into only one later item
                 used.add(iid)
                 into[iid] = r["name"]
             elif iid and is_built(iid):
                 p["sub"] = [{"n": x["name"], "c": x.get("cost")} for x in way_of(iid)]
             ps.append((p, when.get(iid, 1e9)))
         ps.sort(key=lambda x: x[1])
-        steps.append({"id": i, "n": r["name"], "c": r.get("cost"), "share": round(share[i] * 100), "t": round(when[i]),
-                      "parts": [p for p, _ in ps]})
+        out = {"id": i, "n": r["name"], "c": r.get("cost"), "parts": [p for p, _ in ps]}
+        if i in rows:
+            out["p"] = pct(rows[i]["pick_rate"])
+            out["d"] = round((rows[i]["win_rate"] - base) * 100, 1)
+        return out
+
+    used, into = set(), {}
+    steps = [step(i, used, into) for i in order]
     for st in steps:
         st["into"] = into.get(st.pop("id"))
-    later = sorted((i for i in cands if not inside[i] and i not in chosen), key=lambda i: -share[i])[:4]
-    extras = [{"n": recipes[str(i)]["name"], "c": recipes[str(i)].get("cost"), "share": round(share[i] * 100)} for i in later]
-    return {"runs": n, "steps": steps, "extras": extras}
+    bests = [step(i) for i in best if i not in chosen]
+    for st in bests:
+        st.pop("id")
+    return {"runs": n, "sample": items["runs"], "steps": steps, "best": bests}
 
 
 def pct(x):
@@ -260,7 +245,7 @@ def main():
             "win": pct(overall[name]["win_rate"]), "pick": pct(overall[name]["pick_rate"]),
             "runs": overall[name]["runs"],
             "skills": skill_order(allf),
-            "build": build_order(hid, recipes),
+            "build": build_order(hid, recipes, allf["items"]),
             "shard": allf.get("shard") or [], "scepter": allf.get("scepter") or [],
             "all": section([allf]),
             "high": section(high) if high else None,
