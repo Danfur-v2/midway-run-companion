@@ -1,0 +1,158 @@
+{
+  "_note": "Read by hand from the '3 Souvenirs' hero sheets of thewondercow's update video (VjzXnWd2TuE, 2026-12-19). start rows: [name, runs, overall %, overall delta, Harlequin+ %, Harlequin+ delta, augment to chase]. pairs: [a, b, overall %, Harlequin+ %]. augs: [name, on, overall %, Harlequin+ %, picked %]. null = not shown on the sheet.",
+  "Windranger": {
+    "sheetWin": 35, "sheetRuns": 3769,
+    "start": [
+      ["Stormcrafter's Armor", 15, 53, 17.9, null, null, "Windrun"],
+      ["Side Gunner", 66, 47, 11.6, 43, 16.1, "Zaru'Kina Cape"],
+      ["Bladed Fletchettes", 749, 47, 11.2, 38, 11.1, "Shackleshot"],
+      ["Aggron's Lucky Tibia", 31, 42, 6.5, 27, -0.1, "Shackleshot"],
+      ["Olympian Gauntlets", 86, 42, 6.5, 34, 6.8, "Shackleshot"],
+      ["Explosive Boots", 46, 37, 1.6, 28, 0.9, null],
+      ["Nightsilver Glaive", 123, 37, 1.2, 27, 0.1, "Shackleshot"],
+      ["Scattering Prism", 816, 34, -1.0, 26, -1.4, "Zaru'Kina Cape"],
+      ["Sunbreeze Twine", 425, 33, -2.0, 25, -2.0, "Shackleshot"],
+      ["Flightless Tachi", 100, 33, -2.4, 28, 1.3, "Zaru'Kina Cape"],
+      ["Grand Magus Staff", 30, 30, -5.4, 21, -6.1, null],
+      ["Behemoth's Sinew", 604, 30, -5.9, 20, -7.2, "Zaru'Kina Cape"]
+    ],
+    "pairs": [
+      ["Bladed Fletchettes", "Side Gunner", 71, 63],
+      ["Bladed Fletchettes", "Slyrak's Heart", 65, 52],
+      ["Bladed Fletchettes", "Scattering Prism", 59, 50],
+      ["Bladed Fletchettes", "Sunbreeze Twine", 57, 45],
+      ["Bladed Fletchettes", "Nightsilver Glaive", 56, 36]
+    ],
+    "augs": [
+      ["Level", "Shackleshot", 62, 54, 2],
+      ["Attack Damage Pct", "Bladed Fletchettes", 56, 46, 16],
+      ["Level", "Focus Fire", 52, 49, 2],
+      ["Attacks Per Second", "Scattering Prism", 50, null, 5],
+      ["Movespeed Bonus Pct", "Windrun", 50, 42, 23]
+    ]
+  },
+  "Legion Commander": {
+    "sheetWin": 40, "sheetRuns": 7260,
+    "start": [
+      ["Veil of Avernus", 128, 48, 7.2, 33, -0.4, "Overwhelming Odds"],
+      ["Stonehall Gauntlet", 1300, 48, 6.3, 39, 6.1, "Outfight Them"],
+      ["Shadow Priest's Chasuble", 63, 44, 3.2, 30, -3.4, "Moment of Courage"],
+      ["Bronze Legion Emblem", 1300, 44, 3.0, 36, 2.8, "Moment of Courage"],
+      ["Commander's Warhorn", 1400, 42, 0.9, 36, 2.5, "Overwhelming Odds"],
+      ["Pyrebrand", 874, 41, -0.6, 33, -0.2, "Press the Attack"],
+      ["Yurnero's Katana", 126, 40, -1.6, 28, -4.6, "Moment of Courage"],
+      ["Fishing Pole", 94, 39, -1.9, 28, -5.1, "Gladiators Unite"],
+      ["Spectral Prowlers", 77, 39, -2.3, 28, -5.0, "Press the Attack"],
+      ["Phoenix Ash", 42, 38, -3.1, 26, -7.2, "Outfight Them"],
+      ["Rigwarl's Backplate", 152, 38, -3.7, 23, -10.3, "Press the Attack"],
+      ["Trample Claws", 90, 37, -4.6, 23, -10.2, "Press the Attack"]
+    ],
+    "pairs": [
+      ["Commander's Warhorn", "Flightless Tachi", 74, 71],
+      ["Shadow Priest's Chasuble", "Stonehall Gauntlet", 74, 72],
+      ["Aggron's Lucky Tibia", "Stonehall Gauntlet", 73, 69],
+      ["Bronze Legion Emblem", "Flightless Tachi", 72, 59],
+      ["Commander's Warhorn", "Zaru'Kina Cape", 71, 61]
+    ],
+    "augs": [
+      ["Radius", "Press the Attack", 64, 54, 6],
+      ["Chance", "Stonehall Gauntlet", 63, 56, 3],
+      ["Level", "Moment of Courage", 61, 54, 6],
+      ["Bonus Damage", "Gladiators Unite", 61, 53, 18],
+      ["Damage", "Pyrebrand", 61, 52, 2]
+    ]
+  },
+  "Snapfire": {
+    "sheetWin": 31, "sheetRuns": 2358,
+    "start": [
+      ["Slom Whistle", 37, 46, 16.3, 29, 7.8, "Firesnap Cookie"],
+      ["Explosive Boots", 18, 39, 9.2, null, null, "Lil Shredder"],
+      ["Keen Beacon", 26, 39, 8.8, 29, 7.8, "Firesnap Cookie"],
+      ["Spread Shooter", 561, 38, 8.7, 29, 8.0, "Firesnap Cookie"],
+      ["Veil of Avernus", 21, 38, 8.5, 37, 15.5, "Scatterblast"],
+      ["Side Gunner", 65, 37, 7.3, 23, 1.3, "Boomstick"],
+      ["Frostburn Skull", 22, 32, 2.2, 29, 7.2, "Mortimer Kisses"],
+      ["Olympian Gauntlets", 62, 31, 1.0, 22, 1.1, "Boomstick"],
+      ["Gummy Vitamin", 49, 31, 1.0, 17, -4.2, "Scatterblast"],
+      ["Staff of the Scion", 23, 30, 0.8, 20, -1.4, "Scatterblast"],
+      ["Ball of Light", 33, 30, 0.7, 16, -5.4, "Mortimer Kisses"],
+      ["Skeletal Grimoire", 20, 30, 0.4, 28, 6.4, "Lil Shredder"]
+    ],
+    "pairs": [
+      ["Nightsilver Glaive", "Spread Shooter", 53, 44],
+      ["Slyrak's Heart", "Spread Shooter", 53, 45],
+      ["Autocannon", "Spread Shooter", 43, 33],
+      ["Aggron's Lucky Tibia", "Spread Shooter", 42, 25],
+      ["Dragon Shells", "Spread Shooter", 42, 35]
+    ],
+    "augs": [
+      ["Level", "Lil Shredder", 57, 52, 9],
+      ["Extra Targets", "Spread Shooter", 55, 43, 8],
+      ["Level", "Scatterblast", 48, null, 2],
+      ["Level", "Firesnap Cookie", 48, 39, 2],
+      ["Buffed Attacks", "Lil Shredder", 44, 34, 40]
+    ]
+  },
+  "Marci": {
+    "sheetWin": 37, "sheetRuns": 2276,
+    "start": [
+      ["Phoenix Ash", 19, 53, 14.5, 44, 12.7, "Bodyguard"],
+      ["Fishing Pole", 39, 51, 13.1, 42, 10.9, "Companion Run"],
+      ["Rizzrak's Saw", 26, 50, 11.8, 41, 10.1, "Grapple"],
+      ["Jaw of the Vile", 75, 48, 9.8, 44, 12.6, "Unleash"],
+      ["Nothl Spear", 33, 46, 7.3, 38, 6.4, "Companion Run"],
+      ["Snowball from Cobalt", 44, 46, 7.3, 32, 1.2, "Grapple"],
+      ["Strygwyr's Tooth", 20, 45, 6.8, 27, -4.4, "Unleash"],
+      ["Fundamental Threads", 23, 44, 5.3, 35, 3.7, "Unleash"],
+      ["Axe", 47, 43, 4.4, 44, 12.7, "Special Delivery"],
+      ["Old Pebble", 66, 42, 4.2, 39, 7.9, "Companion Run"],
+      ["Springstep Boots", 306, 42, 4.0, 36, 5.2, "Grapple"],
+      ["Zaru'Kina Cape", 38, 42, 3.9, 33, 2.3, "Grapple"]
+    ],
+    "pairs": [
+      ["Springstep Boots", "Tempest Wraps", 52, 45],
+      ["Aziyog Scythe", "Springstep Boots", 52, 52],
+      ["Aziyog Scythe", "Tempest Wraps", 51, 36],
+      ["Jaw of the Vile", "Royal Escort Sash", 50, 46],
+      ["Snowball from Cobalt", "Tempest Wraps", 49, 39]
+    ],
+    "augs": [
+      ["Barrier Multiplier", "Royal Escort Sash", 67, null, 2],
+      ["Level", "Grapple", 57, null, 2],
+      ["Radius Damage", "Special Delivery", 55, 49, 42],
+      ["Level", "Bodyguard", 53, 45, 4],
+      ["Level", "Companion Run", 52, 51, 3]
+    ]
+  },
+  "Kunkka": {
+    "sheetWin": 33, "sheetRuns": 5692,
+    "start": [
+      ["Axe", 97, 46, 14.3, 23, 0.1, "Tidal Wave"],
+      ["Captain's Wheel", 1200, 42, 9.9, 36, 13.1, "Tidal Wave"],
+      ["Ball of Light", 36, 39, 6.8, 21, -2.3, "Admiral's Rum"],
+      ["Skeletal Grimoire", 71, 37, 4.5, 22, -1.5, "Admiral's Rum"],
+      ["Old Pebble", 99, 35, 3.2, 20, -3.0, "Admiral's Rum"],
+      ["Rigwarl's Backplate", 89, 35, 2.7, 20, -3.3, "Tidal Wave"],
+      ["Grand Magus Staff", 72, 35, 2.6, 24, 1.1, null],
+      ["Phoenix Ash", 21, 33, 1.2, 25, 1.7, "Ghostship"],
+      ["Nishai Totem", 136, 33, 1.0, 25, 2.0, "Tidal Wave"],
+      ["Explosive Boots", 83, 33, 0.4, 20, -3.7, "Tidebringer"],
+      ["Yurnero's Katana", 47, 32, -0.2, 12, -11.2, "Torrent"],
+      ["Snowball from Cobalt", 47, 32, -0.2, 26, 2.8, "X Marks the Spot"]
+    ],
+    "pairs": [
+      ["Captain's Wheel", "Grand Magus Staff", 67, 66],
+      ["Aggron's Lucky Tibia", "Captain's Wheel", 62, 56],
+      ["Captain's Wheel", "Tiny Boat", 60, 49],
+      ["Rigwarl's Backplate", "Captain's Wheel", 56, 44],
+      ["Captain's Wheel", "Fishing Pole", 53, 44]
+    ],
+    "augs": [
+      ["Cannon Ball Damage Pct", "Ghostship", 57, 49, 13],
+      ["Duration", "Captain's Wheel", 57, 52, 5],
+      ["Fleet Count", "Ghostship", 57, 55, 2],
+      ["Level", "Ghostship", 54, 44, 2],
+      ["Level", "Tidebringer", 50, 37, 4]
+    ]
+  }
+}
