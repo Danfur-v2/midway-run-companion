@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Midway run companion</title>
-<meta name="claude:search" content="A step-by-step companion for Dota 2's Midway of Madness co-op mode. Pick your level and hero, then tap through the run one small screen at a time: what to do in each fight, and in each shop the one item to buy next with its parts and prices. Choose between the most picked items and the ones with the best win rate. Covers Windranger, Legion Commander, Snapfire, Marci and Kunkka. Dark carnival ticket look, made for a phone held beside the game. Also a run guide, build order helper or cheat sheet.">
+<meta name="claude:search" content="A step-by-step companion for Dota 2's Midway of Madness co-op mode. Pick your level and hero, then tap through the run one small screen at a time: what to do in each fight, and in each shop the one item to buy next with its parts and prices. Choose between the most picked items and the ones with the best win rate, and plan your upgrade points. Covers Windranger, Legion Commander, Snapfire, Marci and Kunkka. Dark carnival ticket look, made for a phone held beside the game. Also a run guide, build order helper or cheat sheet.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600&family=Bungee&display=swap" rel="stylesheet">
@@ -85,6 +85,17 @@ ol.order li:first-child { border-top: 0; }
 ol.order li::before { content: counter(n); font: 400 15px/1 var(--display); color: var(--marigold); min-width: 18px; }
 ol.order li span { margin-left: auto; font: 500 16px/1 var(--tight); color: var(--dust); font-variant-numeric: tabular-nums; white-space: nowrap; }
 ol.order li.have { color: var(--dust); text-decoration: line-through; }
+ol.order li.later { color: var(--dust); }
+ol.order li.some b { color: var(--marigold); }
+ol.order li div { min-width: 0; }
+ol.order li b { font-weight: 600; display: block; }
+ol.order li small { display: block; margin-top: 3px; font: 400 15px/1.35 var(--body); color: var(--dust); }
+.pts { display: flex; gap: 8px; align-items: center; }
+.pts input { width: 112px; height: 60px; font: 400 30px/1 var(--display); text-align: center; color: var(--cream); background: var(--tent); border: 1px solid var(--rope); border-radius: 12px; -moz-appearance: textfield; appearance: textfield; }
+.pts input::-webkit-outer-spin-button, .pts input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.pts input:focus-visible { outline: 2px solid var(--marigold); outline-offset: 2px; }
+.pts button { width: 60px; height: 60px; border-radius: 12px; border: 1px solid var(--rope); background: var(--tent-2); font: 600 28px/1 var(--tight); text-align: center; }
+.wide-btn { min-height: 56px; border-radius: 12px; border: 1px solid var(--rope); background: var(--tent-2); font: 600 20px/1 var(--tight); text-align: center; }
 ol.order .pickable { display: flex; align-items: baseline; gap: 12px; flex: 1; min-height: 32px; }
 .bosses { display: flex; flex-direction: column; gap: 8px; }
 .boss { background: var(--tent); border-radius: 10px; padding: 10px 14px; }
@@ -222,8 +233,33 @@ for (const r of ROUNDS) {
   if (r.shop) STEPS.push({ kind: "shop", r, code: r.code, label: r.code + " shop", stage: r.stage });
 }
 
+/* ---------- upgrade points: the order from the videos, tier costs from the game's files ---------- */
+const UPGRADES = [
+  { track: "Power", from: 1, costs: [1, 1, 1], gives: "+6 to your main stat, +2 to all stats" },
+  { track: "Shop", from: 1, costs: [1, 1, 1, 3], gives: "Tier 4 is the point: an extra offer slot in the shop" },
+  { track: "Power", from: 4, costs: [3, 2, 2, 2], gives: "A starting augment and an upgrade for it, more stats" },
+  { track: "Resources", from: 1, costs: [1, 1], gives: "+3 health and +3 mana per level" },
+  { track: "Fortune", from: 1, costs: [1, 1, 1, 3], gives: "+12 luck, a better chance of legendary augments" },
+  { track: "Spells", from: 1, costs: [1, 1, 1, 3], gives: "+80 cast range, +2 spell amp, cooldown reduction" },
+  { track: "Attack", from: 1, costs: [1, 1, 1, 3, 2, 2, 2, 6], gives: "Damage, attack speed, +80 attack range; lifesteal at 8" }
+];
+const UP_TOTAL = UPGRADES.reduce((n, g) => n + g.costs.reduce((a, b) => a + b, 0), 0);
+/* Buy strictly in order: stop at the first tier you cannot pay for. */
+function upgradePlan(points) {
+  let left = points, next = null;
+  const rows = UPGRADES.map(g => {
+    let bought = 0, spent = 0;
+    for (const cost of g.costs) {
+      if (!next && left >= cost) { left -= cost; spent += cost; bought++; }
+      else if (!next) next = { track: g.track, tier: g.from + bought, cost };
+    }
+    return { g, bought, spent, top: g.from + g.costs.length - 1 };
+  });
+  return { rows, left, next, spent: points - left };
+}
+
 /* ---------- state ---------- */
-let state = { level: 0, hero: "", mode: "", i: 0, have: {}, ticks: {}, target: {}, more: false, list: false };
+let state = { level: 0, hero: "", mode: "", i: 0, have: {}, ticks: {}, target: {}, more: false, list: false, up: false, points: 0 };
 function load(s) {
   if (!s || typeof s !== "object") return;
   if ("tier" in s && !("level" in s)) s = { level: s.tier, hero: s.hero };   // saved by the first version of this page
@@ -233,7 +269,8 @@ function load(s) {
   if (state.mode !== "picked" && state.mode !== "best") state.mode = "";
   state.i = Math.max(0, Math.min(STEPS.length - 1, state.i | 0));
   for (const k of ["have", "ticks", "target"]) if (!state[k] || typeof state[k] !== "object") state[k] = {};
-  state.more = false; state.list = false;
+  state.more = false; state.list = false; state.up = !!state.up;
+  state.points = Math.max(0, Math.min(999, state.points | 0));
 }
 function save() { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) {} }
 
@@ -287,7 +324,35 @@ function deathLine(r) {
 /* ---------- screens ---------- */
 function levelScreen() {
   return `<h1 class="ask">What level are you playing?</h1>
-    <div class="choices">${[1, 2, 3, 4, 5, 6].map(n => `<button type="button" class="choice" data-level="${n}">${LEVELS[n]}<small>${n < 6 ? "Level " + n : "Above 5"}</small></button>`).join("")}</div>`;
+    <div class="choices">${[1, 2, 3, 4, 5, 6].map(n => `<button type="button" class="choice" data-level="${n}">${LEVELS[n]}<small>${n < 6 ? "Level " + n : "Above 5"}</small></button>`).join("")}</div>
+    <button type="button" class="linkish" data-up="1">Upgrade points: what to buy</button>`;
+}
+function upgradeResult() {
+  const p = state.points, plan = upgradePlan(p);
+  if (!p) return `<p class="note">Type how many upgrade points you have, counting the ones you already spent.</p>`;
+  let tip;
+  if (!plan.next) tip = `<b>You can buy the whole order (${UP_TOTAL} points).</b>${plan.left ? ` You have ${plan.left} more. The videos give no tested order past this, so spend them as you like, but not on the three below.` : ""}`;
+  else if (!plan.spent) tip = `<b>Start with Power.</b>`;
+  else tip = `<b>Spend ${plan.spent} of your ${p}.</b> ${plan.left
+    ? `Keep ${plan.left}: ${plan.next.track} ${plan.next.tier} costs ${plan.next.cost}, so you need ${plan.next.cost - plan.left} more.`
+    : `Next is ${plan.next.track} ${plan.next.tier}, for ${plan.next.cost}.`}`;
+  return `<div class="tip">${tip}</div>
+    <div class="block"><div class="label">Buy in this order</div><ol class="order">${plan.rows.map(r => {
+      const full = r.bought === r.g.costs.length, to = full ? r.top : r.g.from + r.bought - 1;
+      const name = r.bought ? `${r.g.track} to ${to}` : `${r.g.track} to ${r.top}`;
+      const right = full ? `${r.spent} pts` : r.bought ? `${r.spent} pts, stop at ${to}` : "later";
+      return `<li class="${full ? "" : r.bought ? "some" : "later"}"><div><b>${name}</b><small>${r.g.gives}</small></div><span>${right}</span></li>`;
+    }).join("")}</ol></div>
+    <p class="note">Never buy Survival 1 to 4, Fortune 5 to 8, or Shop 5 and up.</p>`;
+}
+function upgradeScreen() {
+  return `<h1 class="ask">Upgrade points</h1>
+    <div class="block"><label class="label" for="pts">Points you have</label>
+      <div class="pts"><button type="button" data-pts="-1" aria-label="One point fewer">−</button>
+      <input id="pts" type="number" inputmode="numeric" min="0" max="999" value="${state.points || ""}" placeholder="0">
+      <button type="button" data-pts="1" aria-label="One point more">+</button></div></div>
+    <div id="up-out" style="display:flex;flex-direction:column;gap:18px">${upgradeResult()}</div>
+    <button type="button" class="wide-btn" id="up-back">Back</button>`;
 }
 function heroScreen() {
   return `<h1 class="ask">Who are you playing?</h1>
@@ -402,19 +467,18 @@ function moreScreen() {
     <li>Never pin. Almost never reroll.</li>
     <li>Buy souvenirs and augment upgraders when you see them.</li>
   </ol></div></details>
-  <details><summary>Upgrade points</summary><div class="in"><ol class="plain">
-    <li>Power to 3</li><li>Shop to 4</li><li>Power to 7</li><li>Resources to 2</li><li>Fortune to 4</li><li>Spells to 4</li><li>Attack to 8</li>
-  </ol><p class="note">Never Survival 1 to 4, Fortune 5 to 8 or Shop 5 and up.</p></div></details>
   </div>
+  <button type="button" class="wide-btn" data-up="1">Upgrade points: what to buy</button>
   <p class="note">Items: the Most Picked and Best lists of the ${esc(state.hero)} page on midwaystats.com (${h.build ? gold(h.build.sample) : 0} sampled runs, ${esc(DATA.since || "")} to ${esc(DATA.updated || "")}). Order: ${h.build ? h.build.runs : 0} recent winning runs. Rules and souvenirs: thewondercow's videos. Not official; a patch can change it.</p>`;
 }
 
 /* ---------- render ---------- */
 function render() {
   const inRun = !!(state.level && state.hero && state.mode), s = STEPS[state.i];
-  $("top").hidden = !inRun; $("nav").hidden = !inRun;
+  $("top").hidden = !inRun || state.up; $("nav").hidden = !inRun || state.up;
   let html;
   if (!HEROES.length) html = `<p class="note">The data file (data.js) did not load. It has to sit beside this page.</p>`;
+  else if (state.up) html = upgradeScreen();
   else if (!state.level) html = levelScreen();
   else if (!state.hero) html = heroScreen();
   else if (!state.mode) html = modeScreen();
@@ -445,7 +509,10 @@ function fillJump() {
 
 document.addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b || b.disabled) return;
-  if (b.dataset.level != null) { state.level = +b.dataset.level; render(); $("main").scrollTop = 0; }
+  if (b.dataset.up) { state.up = true; render(); $("main").scrollTop = 0; }
+  else if (b.id === "up-back") { state.up = false; render(); $("main").scrollTop = 0; }
+  else if (b.dataset.pts) { setPoints(state.points + (+b.dataset.pts)); $("pts").value = state.points || ""; }
+  else if (b.dataset.level != null) { state.level = +b.dataset.level; render(); $("main").scrollTop = 0; }
   else if (b.dataset.hero != null) { state.hero = b.dataset.hero; state.mode = ""; state.i = 0; state.more = false; render(); $("main").scrollTop = 0; }
   else if (b.dataset.mode) { const fresh = !state.mode; state.mode = b.dataset.mode; delete state.target[state.hero]; render(); if (fresh) $("main").scrollTop = 0; }
   else if (b.dataset.part != null) {
@@ -464,10 +531,17 @@ document.addEventListener("click", e => {
   else if (b.id === "next") { if (state.more) { state.more = false; render(); } else if (state.i === STEPS.length - 1) newRun(); else go(state.i + 1); }
   else if (b.id === "back") { if (state.more) { state.more = false; render(); } else go(state.i - 1); }
 });
+/* typing in the points field redraws only the answer, so the field keeps the cursor */
+function setPoints(n) {
+  state.points = Math.max(0, Math.min(999, n | 0));
+  const out = $("up-out"); if (out) out.innerHTML = upgradeResult();
+  save();
+}
+document.addEventListener("input", e => { if (e.target.id === "pts") setPoints(parseInt(e.target.value, 10) || 0); });
 document.addEventListener("toggle", e => { if (e.target.id === "list") state.list = e.target.open; }, true);
 $("jump").addEventListener("change", e => go(+e.target.value));
 document.addEventListener("keydown", e => {
-  if (!state.level || !state.hero || !state.mode || state.more || e.target.closest("select, input, textarea")) return;
+  if (!state.level || !state.hero || !state.mode || state.more || state.up || e.target.closest("select, input, textarea")) return;
   if (e.key === "ArrowRight" && state.i < STEPS.length - 1) go(state.i + 1);
   if (e.key === "ArrowLeft") go(state.i - 1);
 });
