@@ -89,55 +89,59 @@ def build_order(hid, recipes, items):
         picked.append(SHARD)
     by_gain = sorted((r for r in rows.values() if r["pick_rate"] >= 0.03), key=lambda r: base - r["win_rate"])[:7]
     best = [r["item_id"] for r in by_gain if r["item_id"] != SHARD][:6]                 # "Best"
+    if SHARD in [r["item_id"] for r in by_gain[:6]]:
+        best.append(SHARD)
 
     # ---- in what order: when winning runs finish each item ----
     def parts(iid):
         return [c.get("item_id") for c in way_of(iid) if c.get("item_id")]
 
     def at(iid):
-        return when.get(iid, 1e6 + (recipes.get(str(iid), {}).get("cost") or 0))  # never seen in the timelines: last
+        return when.get(iid, 1e6 + (recipes.get(str(iid), {}).get("cost") or 0))  # never seen in the timelines: last, cheapest first
 
-    chosen = set(picked)
-    # a finished in-between item that most winners buy gets its own step when another item
-    # of the build is finished before it is upgraded (Crystalys, Dragon Lance, boots)
-    for i in first:
-        if i in chosen or share[i] < 0.5 or not is_built(i) or (recipes[str(i)].get("cost") or 0) < 1400:
-            continue
-        ups = [j for j in picked if i in parts(j)]
-        if "Boots of Speed" in [c["name"] for c in way_of(i)]:
-            chosen.add(i)  # boots come first, whatever they turn into later
-        elif ups and any(at(i) < at(g) < min(at(u) for u in ups) for g in picked if g not in ups):
-            chosen.add(i)
-    order = sorted(chosen, key=at)
+    def plan(wanted):
+        """The wanted items as ordered steps, with boots and early in-between items added."""
+        chosen = set(wanted)
+        # a finished in-between item that most winners buy gets its own step when another item
+        # of the build is finished before it is upgraded (Crystalys, Dragon Lance)
+        for i in first:
+            if i in chosen or share[i] < 0.5 or not is_built(i) or (recipes[str(i)].get("cost") or 0) < 1400:
+                continue
+            ups = [j for j in wanted if i in parts(j)]
+            if "Boots of Speed" in [c["name"] for c in way_of(i)]:
+                chosen.add(i)  # boots come first, whatever they turn into later
+            elif ups and any(at(i) < at(g) < min(at(u) for u in ups) for g in wanted if g not in ups):
+                chosen.add(i)
+        # one pair of plain boots is enough
+        plain = [i for i in chosen if i not in wanted and "Boots of Speed" in [c["name"] for c in way_of(i)]]
+        for i in sorted(plain, key=lambda i: -share[i])[1:]:
+            chosen.discard(i)
 
-    def step(i, used=None, into=None):
-        r = recipes[str(i)]
-        ps = []
-        for c in way_of(i):
-            iid = c.get("item_id")
-            p = {"n": c["name"], "c": c.get("cost")}
-            if used is not None and iid in chosen and iid not in used and at(iid) <= at(i):
-                p["own"] = 1  # an earlier step of the build; it goes into only one later item
-                used.add(iid)
-                into[iid] = r["name"]
-            elif iid and is_built(iid):
-                p["sub"] = [{"n": x["name"], "c": x.get("cost")} for x in way_of(iid)]
-            ps.append((p, when.get(iid, 1e9)))
-        ps.sort(key=lambda x: x[1])
-        out = {"id": i, "n": r["name"], "c": r.get("cost"), "parts": [p for p, _ in ps]}
-        if i in rows:
-            out["p"] = pct(rows[i]["pick_rate"])
-            out["d"] = round((rows[i]["win_rate"] - base) * 100, 1)
-        return out
+        used, into, steps = set(), {}, []
+        for i in sorted(chosen, key=at):
+            r = recipes[str(i)]
+            ps = []
+            for c in way_of(i):
+                iid = c.get("item_id")
+                p = {"n": c["name"], "c": c.get("cost")}
+                if iid in chosen and iid not in used and at(iid) <= at(i):
+                    p["own"] = 1  # an earlier step of the build; it goes into only one later item
+                    used.add(iid)
+                    into[iid] = r["name"]
+                elif iid and is_built(iid):
+                    p["sub"] = [{"n": x["name"], "c": x.get("cost")} for x in way_of(iid)]
+                ps.append((p, when.get(iid, 1e9)))
+            ps.sort(key=lambda x: x[1])
+            st = {"id": i, "n": r["name"], "c": r.get("cost"), "parts": [p for p, _ in ps]}
+            if i in rows:
+                st["p"] = pct(rows[i]["pick_rate"])
+                st["d"] = round((rows[i]["win_rate"] - base) * 100, 1)
+            steps.append(st)
+        for st in steps:
+            st["into"] = into.get(st.pop("id"))
+        return steps
 
-    used, into = set(), {}
-    steps = [step(i, used, into) for i in order]
-    for st in steps:
-        st["into"] = into.get(st.pop("id"))
-    bests = [step(i) for i in best if i not in chosen]
-    for st in bests:
-        st.pop("id")
-    return {"runs": n, "sample": items["runs"], "steps": steps, "best": bests}
+    return {"runs": n, "sample": items["runs"], "picked": plan(picked), "best": plan(best)}
 
 
 def pct(x):

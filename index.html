@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Midway run companion</title>
-<meta name="claude:search" content="A step-by-step companion for Dota 2's Midway of Madness co-op mode. Pick your level and hero, then tap through the run one small screen at a time: what to do in each fight, and in each shop the one item to buy next with its parts and prices. Covers Windranger, Legion Commander, Snapfire, Marci and Kunkka. Dark carnival ticket look, made for a phone held beside the game. Also a run guide, build order helper or cheat sheet.">
+<meta name="claude:search" content="A step-by-step companion for Dota 2's Midway of Madness co-op mode. Pick your level and hero, then tap through the run one small screen at a time: what to do in each fight, and in each shop the one item to buy next with its parts and prices. Choose between the most picked items and the ones with the best win rate. Covers Windranger, Legion Commander, Snapfire, Marci and Kunkka. Dark carnival ticket look, made for a phone held beside the game. Also a run guide, build order helper or cheat sheet.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600&family=Bungee&display=swap" rel="stylesheet">
@@ -39,7 +39,7 @@ h1, h2 { text-wrap: balance; }
 .top-row { display: flex; align-items: center; gap: 8px; padding: 8px 16px; max-width: 560px; margin: 0 auto; }
 .who { flex: 1; min-width: 0; min-height: 44px; display: flex; flex-direction: column; justify-content: center; }
 .who b { font: 600 19px/1.1 var(--tight); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.who span { font: 500 13px/1.2 var(--tight); color: var(--dust); text-transform: uppercase; letter-spacing: .08em; }
+.who span { font: 500 13px/1.2 var(--tight); color: var(--dust); text-transform: uppercase; letter-spacing: .06em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .top select, .top .more { flex: none; min-height: 44px; font: 600 15px/1 var(--tight); color: var(--cream); background: var(--tent-2); border: 1px solid var(--rope); border-radius: 8px; padding: 0 10px; }
 .top select { max-width: 118px; }
 .bar { height: 3px; background: var(--rope); }
@@ -58,6 +58,11 @@ main { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: tou
 .choice { min-height: 60px; padding: 0 18px; border-radius: 12px; background: var(--tent); border: 1px solid var(--rope); font: 600 22px/1.1 var(--tight); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .choice small { font: 500 14px/1 var(--tight); color: var(--dust); }
 .choice:active { background: var(--tent-2); }
+.choice.tall { padding: 14px 18px; }
+.choice.tall small { display: block; margin-top: 6px; font: 400 16px/1.35 var(--body); }
+.seg { display: inline-flex; border: 1px solid var(--rope); border-radius: 10px; overflow: hidden; align-self: flex-start; }
+.seg button { padding: 0 16px; min-height: 44px; font: 600 17px/1 var(--tight); color: var(--dust); }
+.seg button[aria-pressed="true"] { background: var(--cream); color: var(--ink); }
 .linkish { align-self: flex-start; color: var(--marigold); font: 600 16px/1 var(--tight); text-decoration: underline; text-underline-offset: 3px; min-height: 40px; }
 
 /* the ticket */
@@ -218,13 +223,14 @@ for (const r of ROUNDS) {
 }
 
 /* ---------- state ---------- */
-let state = { level: 0, hero: "", i: 0, have: {}, ticks: {}, target: {}, more: false, list: false };
+let state = { level: 0, hero: "", mode: "", i: 0, have: {}, ticks: {}, target: {}, more: false, list: false };
 function load(s) {
   if (!s || typeof s !== "object") return;
   if ("tier" in s && !("level" in s)) s = { level: s.tier, hero: s.hero };   // saved by the first version of this page
   for (const k of Object.keys(state)) if (k in s) state[k] = s[k];
   state.level = Math.max(0, Math.min(6, state.level | 0));
   if (!DATA.heroes[state.hero]) state.hero = "";
+  if (state.mode !== "picked" && state.mode !== "best") state.mode = "";
   state.i = Math.max(0, Math.min(STEPS.length - 1, state.i | 0));
   for (const k of ["have", "ticks", "target"]) if (!state[k] || typeof state[k] !== "object") state[k] = {};
   state.more = false; state.list = false;
@@ -239,12 +245,17 @@ const hero = () => DATA.heroes[state.hero];
 const say = (items, cls) => items.length ? `<ul class="say${cls ? " " + cls : ""}">${items.map(t => `<li>${t}</li>`).join("")}</ul>` : "";
 const ticket = (code, kind, name, shop) => `<div class="ticket${shop ? " shop" : ""}"><div class="code">${code}</div><div class="what"><div class="kind">${esc(kind)}</div><div class="name">${esc(name)}</div></div></div>`;
 
-const build = () => (hero().build && hero().build.steps) || [];
-const bests = () => (hero().build && hero().build.best) || [];
+const build = () => (hero().build && hero().build[state.mode === "best" ? "best" : "picked"]) || [];
+/* the other list's items that are not in your build: what you can switch to */
+function others() {
+  const mine = build().map(s => s.n), b = hero().build || {};
+  return (b[state.mode === "best" ? "picked" : "best"] || []).filter(s => s.d != null && !mine.includes(s.n));
+}
+const gain = d => (d >= 0 ? "+" : "−") + Math.abs(d).toFixed(1) + " win";
 const owned = () => state.have[state.hero] || (state.have[state.hero] = []);
 function current() {
   const b = build(), have = owned(), t = state.target[state.hero];
-  return b.concat(bests()).find(s => s.n === t && !have.includes(s.n)) || b.find(s => !have.includes(s.n)) || null;
+  return b.concat(others()).find(s => s.n === t && !have.includes(s.n)) || b.find(s => !have.includes(s.n)) || null;
 }
 function ticksFor(item) {
   const all = state.ticks[state.hero] || (state.ticks[state.hero] = {});
@@ -283,11 +294,19 @@ function heroScreen() {
     <div class="choices">${HEROES.map(h => `<button type="button" class="choice" data-hero="${esc(h)}">${esc(h)}</button>`).join("")}</div>
     <button type="button" class="linkish" data-level="0">Change level (${LEVELS[state.level]})</button>`;
 }
+function modeScreen() {
+  return `<h1 class="ask">Which items?</h1>
+    <div class="choices">
+      <button type="button" class="choice tall" data-mode="picked"><span>Most picked<small>What most ${esc(state.hero)} players end up with. Easy to find in the shop.</small></span></button>
+      <button type="button" class="choice tall" data-mode="best"><span>Best<small>The items with the highest win rate. Rarer: the shop may not offer them.</small></span></button>
+    </div>
+    <button type="button" class="linkish" data-hero="">Change hero (${esc(state.hero)})</button>`;
+}
 function buildList(pick, list) {
   const have = owned(), cur = current();
   return `<ol class="order">${(list || build()).map(s => {
     const cls = have.includes(s.n) ? "have" : "";
-    const inner = `${esc(s.n)}<span>${cur && cur.n === s.n && pick ? "buying now" : list ? "+" + s.d.toFixed(1) + " win" : gold(s.c)}</span>`;
+    const inner = `${esc(s.n)}<span>${cur && cur.n === s.n && pick ? "buying now" : list && s.d != null ? gain(s.d) : gold(s.c)}</span>`;
     return pick ? `<li class="${cls}"><button type="button" class="pickable" data-target="${esc(s.n)}">${inner}</button></li>` : `<li class="${cls}">${inner}</li>`;
   }).join("")}</ol>`;
 }
@@ -296,11 +315,13 @@ function startScreen() {
   let html = ticket("GO", "Before the first round", "Set up");
   if (picks.length) html += `<div class="block"><div class="label">Starting souvenir: take the first one you are offered</div>
     <ol class="order">${picks.map(r => `<li>${esc(r[0])}</li>`).join("")}</ol></div>`;
-  html += `<div class="block"><div class="label">Your items, in this order</div>${buildList(false)}
-    <p class="note">The most picked ${esc(state.hero)} items on midwaystats, in the order winners finish them. Each shop shows you one at a time.</p></div>`;
-  const top = bests().slice(0, 3);
-  if (top.length) html += `<div class="block"><div class="label">Even better, if a shop offers one</div><ol class="order">${top.map(x => `<li>${esc(x.n)}<span>+${x.d.toFixed(1)} win</span></li>`).join("")}</ol>
-    <p class="note">Rarer items that raise the win rate the most. Switch to one with "Buy a different item" in any shop.</p></div>`;
+  const best = state.mode === "best";
+  html += `<div class="block"><div class="label">Your items, in this order</div>
+    <div class="seg" role="group" aria-label="Which items"><button type="button" data-mode="picked" aria-pressed="${!best}">Most picked</button><button type="button" data-mode="best" aria-pressed="${best}">Best</button></div>
+    ${buildList(false)}
+    <p class="note">${best
+      ? `The items that raise ${esc(state.hero)}'s win rate the most on midwaystats. They are rare: if a shop never offers one, use "Buy a different item" there.`
+      : `What most ${esc(state.hero)} players end up with on midwaystats, in the order winners finish them.`} Each shop shows you one at a time.</p></div>`;
   if (sk) html += `<div class="block"><div class="label">Skills</div><p>${sk}</p></div>`;
   return html;
 }
@@ -325,13 +346,13 @@ function shopScreen(s) {
   let html = ticket(r.code, r.stage + " · shop", r.boss ? "Shop after the boss" : "Shop after " + r.name, true);
   if (!b.length) return html + `<p class="note">No build order for this hero yet.</p>` + say(r.shop, "small");
   if (!item) {
-    const ex = bests().filter(e => !owned().includes(e.n));
+    const ex = others().filter(e => !owned().includes(e.n));
     html += `<div class="tip"><b>Your build is done.</b> Spend gold on lives first${ex.length ? ", then pick one of these" : ""}.</div>`;
     if (ex.length) html += buildList(true, ex);
   } else {
     const idx = b.indexOf(item) + 1;
     const tag = idx ? `item ${idx} of ${b.length}` : "your own pick";
-    const why = item.p != null ? ` · in ${Math.round(item.p)}% of builds` : "";
+    const why = item.d == null ? "" : state.mode === "best" ? ` · ${gain(item.d)}` : ` · in ${Math.round(item.p)}% of builds`;
     let left = item.c, cheapest = null;
     const rows = item.parts.map((p, k) => {
       const done = partDone(item, p, k);
@@ -351,7 +372,7 @@ function shopScreen(s) {
   }
   html += say(r.shop.concat(r.last ? ["Reroll only here, and only for one item you need."] : ["No rerolls."]), "small");
   html += `<div><details${state.list ? " open" : ""} id="list"><summary>Buy a different item</summary><div class="in"><p class="note">Tap the one you want to work on. One item at a time.</p>${buildList(true)}
-    ${bests().length ? `<div class="label" style="margin-top:8px">Best, if the shop offers it</div>${buildList(true, bests())}` : ""}</div></details></div>`;
+    ${others().length ? `<div class="label" style="margin-top:8px">${state.mode === "best" ? "From the most picked list" : "From the best list, if the shop offers it"}</div>${buildList(true, others())}` : ""}</div></details></div>`;
   return html;
 }
 function moreScreen() {
@@ -390,17 +411,18 @@ function moreScreen() {
 
 /* ---------- render ---------- */
 function render() {
-  const inRun = !!(state.level && state.hero), s = STEPS[state.i];
+  const inRun = !!(state.level && state.hero && state.mode), s = STEPS[state.i];
   $("top").hidden = !inRun; $("nav").hidden = !inRun;
   let html;
   if (!HEROES.length) html = `<p class="note">The data file (data.js) did not load. It has to sit beside this page.</p>`;
   else if (!state.level) html = levelScreen();
   else if (!state.hero) html = heroScreen();
+  else if (!state.mode) html = modeScreen();
   else if (state.more) html = moreScreen();
   else html = s.kind === "start" ? startScreen() : s.kind === "fight" ? fightScreen(s) : s.kind === "souvenir" ? souvenirScreen(s) : shopScreen(s);
   $("screen").innerHTML = html;
   if (inRun) {
-    $("who-hero").textContent = state.hero; $("who-level").textContent = LEVELS[state.level];
+    $("who-hero").textContent = state.hero; $("who-level").textContent = LEVELS[state.level] + " · " + (state.mode === "best" ? "best items" : "most picked");
     $("bar").style.width = (state.i / (STEPS.length - 1) * 100).toFixed(1) + "%";
     $("jump").value = String(state.i);
     $("more").textContent = state.more ? "Close" : "More";
@@ -424,7 +446,8 @@ function fillJump() {
 document.addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b || b.disabled) return;
   if (b.dataset.level != null) { state.level = +b.dataset.level; render(); $("main").scrollTop = 0; }
-  else if (b.dataset.hero) { state.hero = b.dataset.hero; state.i = 0; state.more = false; render(); $("main").scrollTop = 0; }
+  else if (b.dataset.hero != null) { state.hero = b.dataset.hero; state.mode = ""; state.i = 0; state.more = false; render(); $("main").scrollTop = 0; }
+  else if (b.dataset.mode) { const fresh = !state.mode; state.mode = b.dataset.mode; delete state.target[state.hero]; render(); if (fresh) $("main").scrollTop = 0; }
   else if (b.dataset.part != null) {
     const item = current(), t = ticksFor(item), k = +b.dataset.part, at = t.indexOf(k);
     if (at >= 0) t.splice(at, 1); else t.push(k);
@@ -436,7 +459,7 @@ document.addEventListener("click", e => {
     state.target[state.hero] = b.dataset.target; state.list = false; render(); $("main").scrollTop = 0;
   }
   else if (b.id === "got") { const item = current(); owned().push(item.n); delete state.target[state.hero]; render(); $("main").scrollTop = 0; }
-  else if (b.id === "who") { state.hero = ""; state.more = false; render(); $("main").scrollTop = 0; }
+  else if (b.id === "who") { state.hero = ""; state.mode = ""; state.more = false; render(); $("main").scrollTop = 0; }
   else if (b.id === "more") { state.more = !state.more; render(); $("main").scrollTop = 0; }
   else if (b.id === "next") { if (state.more) { state.more = false; render(); } else if (state.i === STEPS.length - 1) newRun(); else go(state.i + 1); }
   else if (b.id === "back") { if (state.more) { state.more = false; render(); } else go(state.i - 1); }
@@ -444,7 +467,7 @@ document.addEventListener("click", e => {
 document.addEventListener("toggle", e => { if (e.target.id === "list") state.list = e.target.open; }, true);
 $("jump").addEventListener("change", e => go(+e.target.value));
 document.addEventListener("keydown", e => {
-  if (!state.level || !state.hero || state.more || e.target.closest("select, input, textarea")) return;
+  if (!state.level || !state.hero || !state.mode || state.more || e.target.closest("select, input, textarea")) return;
   if (e.key === "ArrowRight" && state.i < STEPS.length - 1) go(state.i + 1);
   if (e.key === "ArrowLeft") go(state.i - 1);
 });
