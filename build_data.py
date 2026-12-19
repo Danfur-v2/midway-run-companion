@@ -9,6 +9,8 @@ and writes data.js beside this script. Run it, then republish the page.
 """
 import json
 import os
+import statistics
+import time
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -21,6 +23,136 @@ def get(path):
     req = urllib.request.Request(BASE + path, headers={"User-Agent": "run-companion-build"})
     with urllib.request.urlopen(req, timeout=60) as r:
         return json.load(r)
+
+
+CACHE = os.path.join(HERE, ".cache")
+MAX_RUNS = 80  # winning runs read per hero for the build order
+
+
+def purchases_of(hid):
+    """Purchase timelines of this hero's latest winning runs: [[name, item_id, cost, time], ...] per run.
+
+    Read from the site's per-run files and kept in .cache so a rebuild only fetches new runs."""
+    os.makedirs(CACHE, exist_ok=True)
+    path = os.path.join(CACHE, f"purchases_{hid}.json")
+    cache = json.load(open(path)) if os.path.exists(path) else {}
+    wins = [m for m in get(f"matches/{hid}.json")["matches"] if m.get("won")][:MAX_RUNS]
+    for m in wins:
+        key = str(m["match_id"])
+        if key in cache:
+            continue
+        try:
+            game = get(f"games/{key}.json")
+        except Exception:
+            continue
+        me = [p for p in game["players"] if p.get("hero_id") == hid and p.get("player_slot") == m.get("player_slot")]
+        if not me:
+            continue
+        cache[key] = sorted(([b["name"], b.get("item_id"), b.get("cost"), b["time"]] for b in me[0]["purchases"]), key=lambda b: b[3])
+        time.sleep(0.1)
+    json.dump(cache, open(path, "w"))
+    return [cache[str(m["match_id"])] for m in wins if str(m["match_id"]) in cache]
+
+
+def build_order(hid, recipes):
+    """The items winning runs build, in the order they finish them, each with its parts."""
+    runs = purchases_of(hid)
+    n = len(runs)
+    first = {}  # item_id -> first purchase time in each run that bought it
+    for run in runs:
+        seen = set()
+        for name, iid, cost, t in run:
+            if iid is None or iid in seen:
+                continue
+            seen.add(iid)
+            first.setdefault(iid, []).append(t)
+    share = {i: len(ts) / n for i, ts in first.items()}
+    when = {i: statistics.median(ts) for i, ts in first.items()}
+
+    def way_of(iid):
+        """The recipe this hero uses: the one whose parts were bought most."""
+        ways = recipes.get(str(iid), {}).get("ways") or []
+        if not ways:
+            return []
+        return max(ways, key=lambda w: sum(share.get(c.get("item_id"), 0) for c in w))
+
+    def is_built(iid):
+        return bool(recipes.get(str(iid), {}).get("ways"))
+
+    def stands_alone(iid):
+        r = recipes.get(str(iid), {})
+        return not r.get("ways") and not r.get("into") and (r.get("cost") or 0) >= 1000
+
+    cands = [i for i in first if (is_built(i) or stands_alone(i)) and share[i] >= 0.2]
+    parts_of = {i: [c.get("item_id") for c in way_of(i) if c.get("item_id")] for i in cands}
+
+    # one pair of boots: keep the most bought, drop the others and what is built from them
+    boots = [i for i in cands if any(recipes.get(str(p), {}).get("name") == "Boots of Speed" for p in parts_of[i])]
+    if len(boots) > 1:
+        keep = max(boots, key=lambda i: share[i])
+        gone = {i for i in boots if i != keep}
+        gone |= {i for i in cands if gone & set(parts_of[i])}
+        cands = [i for i in cands if i not in gone]
+
+    inside = {i: [j for j in cands if i in parts_of[j]] for i in cands}  # what each one is later built into
+
+    def ancestors(iid, seen=None):
+        """Everything this item can end up inside, at any depth."""
+        seen = set() if seen is None else seen
+        for j in recipes.get(str(iid), {}).get("into") or []:
+            if j not in seen:
+                seen.add(j)
+                ancestors(j, seen)
+        return seen
+
+    def choose(nf):
+        finals = sorted((i for i in cands if not inside[i]), key=lambda i: -share[i])[:nf]
+        chosen = set(finals)
+        # an in-between item most winners buy gets its own step when another item is finished
+        # before it is upgraded, or when its upgrade is not part of this build at all
+        for i in cands:
+            if i in chosen or share[i] < 0.5:
+                continue
+            ups = [j for j in inside[i] if j in chosen]
+            if ups:
+                if any(when[i] < when[g] < min(when[u] for u in ups) for g in finals if g not in ups):
+                    chosen.add(i)
+            elif (recipes[str(i)].get("cost") or 0) >= 1400 and not (ancestors(i) & set(finals)):
+                chosen.add(i)
+        return chosen
+
+    # six inventory slots: count what is still held at the end (the Shard is eaten, not held)
+    for nf in range(6, 0, -1):
+        chosen = choose(nf)
+        held = [i for i in chosen if not any(j in chosen for j in inside[i]) and recipes[str(i)]["name"] != "Aghanim's Shard"]
+        if len(held) <= 6:
+            break
+    order = sorted(chosen, key=lambda i: when[i])
+
+    used = set()   # an earlier item goes into only one later item
+    into = {}
+    steps = []
+    for i in order:
+        r = recipes[str(i)]
+        ps = []
+        for c in way_of(i):
+            iid = c.get("item_id")
+            p = {"n": c["name"], "c": c.get("cost")}
+            if iid in chosen and iid not in used and when[iid] <= when[i]:
+                p["own"] = 1  # an earlier step of the build
+                used.add(iid)
+                into[iid] = r["name"]
+            elif iid and is_built(iid):
+                p["sub"] = [{"n": x["name"], "c": x.get("cost")} for x in way_of(iid)]
+            ps.append((p, when.get(iid, 1e9)))
+        ps.sort(key=lambda x: x[1])
+        steps.append({"id": i, "n": r["name"], "c": r.get("cost"), "share": round(share[i] * 100), "t": round(when[i]),
+                      "parts": [p for p, _ in ps]})
+    for st in steps:
+        st["into"] = into.get(st.pop("id"))
+    later = sorted((i for i in cands if not inside[i] and i not in chosen), key=lambda i: -share[i])[:4]
+    extras = [{"n": recipes[str(i)]["name"], "c": recipes[str(i)].get("cost"), "share": round(share[i] * 100)} for i in later]
+    return {"runs": n, "steps": steps, "extras": extras}
 
 
 def pct(x):
@@ -92,6 +224,7 @@ def main():
     overall = {h["name"]: h for h in index["heroes"]}
     analyst = json.load(open(os.path.join(HERE, "analyst.json")))
     teams = get("teams.json")["teams"]
+    recipes = get("recipes.json")["items"]
 
     heroes = {}
     for name in HEROES:
@@ -127,6 +260,7 @@ def main():
             "win": pct(overall[name]["win_rate"]), "pick": pct(overall[name]["pick_rate"]),
             "runs": overall[name]["runs"],
             "skills": skill_order(allf),
+            "build": build_order(hid, recipes),
             "shard": allf.get("shard") or [], "scepter": allf.get("scepter") or [],
             "all": section([allf]),
             "high": section(high) if high else None,
