@@ -115,6 +115,12 @@ ol.order .pickable { display: flex; align-items: baseline; gap: 12px; flex: 1; m
 .part .pc { font: 600 18px/1 var(--tight); font-variant-numeric: tabular-nums; color: var(--dust); }
 .part[aria-pressed="true"] .pn { color: var(--dust); text-decoration: line-through; }
 .part:disabled { cursor: default; }
+.part.sub-row { grid-template-columns: 22px minmax(0,1fr) auto; padding: 8px 16px 8px 56px; min-height: 46px; border-top-color: #2c2340; }
+.part.sub-row .box { width: 22px; height: 22px; border-radius: 6px; font-size: 15px; }
+.part.sub-row .pn { font-size: 18px; font-weight: 500; }
+.part.sub-row .pc { font-size: 16px; }
+.item-for { padding: 12px 16px 10px; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font: 600 20px/1.15 var(--tight); }
+.item-for span { font: 500 14px/1 var(--tight); color: var(--dust); text-transform: uppercase; letter-spacing: .08em; white-space: nowrap; }
 .item-foot { border-top: 1px solid var(--rope); padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 12px; }
 .left { display: flex; justify-content: space-between; align-items: baseline; font: 600 16px/1 var(--tight); color: var(--dust); text-transform: uppercase; letter-spacing: .08em; }
 .left b { font: 600 24px/1 var(--tight); color: var(--cream); letter-spacing: 0; font-variant-numeric: tabular-nums; }
@@ -194,7 +200,7 @@ const ROUNDS = [
     shop: ["Skip the offer slot."] },
   { code: "1-3", stage: "Stage 1", name: "Garden of the Cosmos",
     fight: ["First stuns of the run. Keep moving."],
-    shop: ["Boss next: spend everything."] },
+    shop: ["Boss next: spend on your list now. Gold saved for later loses runs."] },
   { code: "B1", stage: "Stage 1", name: "Boss 1", boss: 1,
     fight: ["Survive 120 seconds. You don't have to kill it."],
     bosses: [["Lifestealer", "All physical. One tank holds him."], ["Tidehunter", "Stuns and a slow. Spread out."], ["Pugna", "All magic, bursts hard. Burn him together."]],
@@ -207,7 +213,7 @@ const ROUNDS = [
     shop: [] },
   { code: "2-3", stage: "Stage 2", name: "Undead Tusk", tusk: true,
     fight: [],
-    shop: ["Boss next: spend everything."] },
+    shop: ["Boss next: spend on your list now. Gold saved for later loses runs."] },
   { code: "B2", stage: "Stage 2", name: "Boss 2", boss: 2,
     fight: ["Magic damage is what kills here."],
     bosses: [["Lich", "Huge magic damage. He ends the most runs."], ["Morphling", "Mostly magic damage."], ["Sven", "Physical. Dodge the hammer; ignore his minions."]],
@@ -259,7 +265,7 @@ function upgradePlan(points) {
 }
 
 /* ---------- state ---------- */
-let state = { level: 0, hero: "", mode: "", i: 0, have: {}, ticks: {}, target: {}, more: false, list: false, up: false, points: 0 };
+let state = { level: 0, hero: "", mode: "", i: 0, have: {}, ticks: {}, target: {}, more: false, list: false, planB: false, up: false, points: 0 };
 function load(s) {
   if (!s || typeof s !== "object") return;
   if ("tier" in s && !("level" in s)) s = { level: s.tier, hero: s.hero };   // saved by the first version of this page
@@ -269,7 +275,7 @@ function load(s) {
   if (state.mode !== "picked" && state.mode !== "best") state.mode = "";
   state.i = Math.max(0, Math.min(STEPS.length - 1, state.i | 0));
   for (const k of ["have", "ticks", "target"]) if (!state[k] || typeof state[k] !== "object") state[k] = {};
-  state.more = false; state.list = false; state.up = !!state.up;
+  state.more = false; state.list = false; state.planB = false; state.up = !!state.up;
   state.points = Math.max(0, Math.min(999, state.points | 0));
 }
 function save() { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) {} }
@@ -298,8 +304,53 @@ function ticksFor(item) {
   const all = state.ticks[state.hero] || (state.ticks[state.hero] = {});
   return all[item.n] || (all[item.n] = []);
 }
-/* a part that is an earlier item of the build counts as bought once you have that item */
-const partDone = (item, p, k) => (p.own && owned().includes(p.n)) || ticksFor(item).includes(k);
+const itemByName = n => build().concat(others()).find(s => s.n === n) || null;
+const subKey = (k, j) => k + "." + j;
+/* a part that is an earlier item of the build counts as bought once you have that item;
+   a built part (Crystalys) counts once it is ticked whole or every one of its own parts is */
+function partDone(item, p, k) {
+  if (p.own && owned().includes(p.n)) return true;
+  const t = ticksFor(item);
+  return t.includes(k) || (!!p.sub && p.sub.every((x, j) => t.includes(subKey(k, j))));
+}
+function tapPart(item, key) {
+  const t = ticksFor(item), drop = v => { const i = t.indexOf(v); if (i >= 0) t.splice(i, 1); return i >= 0; };
+  if (key.includes(".")) {
+    const [k, j] = key.split(".").map(Number);
+    if (drop(k)) item.parts[k].sub.forEach((x, n) => { if (n !== j) t.push(subKey(k, n)); });   // was ticked whole: untick only this one
+    else if (!drop(key)) t.push(key);
+  } else {
+    const k = +key, subs = (item.parts[k].sub || []).map((x, j) => subKey(k, j));
+    const whole = partDone(item, item.parts[k], k);
+    drop(k); subs.forEach(drop);
+    if (!whole) t.push(k);
+  }
+}
+/* the rows of one item, what is still to pay, and the cheapest part still missing */
+function itemParts(item) {
+  let left = item.c, cheapest = null, open = 0, openPlain = 0;
+  const miss = x => { open++; if (x.n !== "Recipe") { openPlain++; if (!cheapest || (x.c || 0) < cheapest.c) cheapest = x; } };
+  const row = (key, x, done, cls, note, off) => `<button type="button" class="part${cls}" data-item="${esc(item.n)}" data-part="${key}" aria-pressed="${done}"${off ? " disabled" : ""}><span class="box">✓</span><span><span class="pn">${esc(x.n)}</span>${note ? `<span class="sub">${note}</span>` : ""}</span><span class="pc">${gold(x.c)}</span></button>`;
+  const rows = item.parts.map((p, k) => {
+    const done = partDone(item, p, k);
+    if (done) left -= p.c || 0;
+    else if (p.own) { open++; openPlain++; }
+    else if (!p.sub) miss(p);
+    let html = row(k, p, done, "", p.own ? (done ? "you already have it" : "an earlier item of your build") : p.sub && !done ? "whole, or part by part" : "", p.own);
+    if (p.sub && !done) html += p.sub.map((x, j) => {
+      const got = ticksFor(item).includes(subKey(k, j));
+      if (got) left -= x.c || 0; else miss(x);
+      return row(subKey(k, j), x, got, " sub-row", "", false);
+    }).join("");
+    return html;
+  }).join("");
+  return { rows, left: Math.max(0, left), cheapest, recipeOnly: open > 0 && !openPlain };
+}
+/* the items of your build that come after the one you are working on */
+function nextItems(n) {
+  const cur = current(), have = owned();
+  return build().filter(s => s !== cur && !have.includes(s.n)).slice(0, n);
+}
 
 function starts(n) {
   const a = hero().analyst; if (!a) return [];
@@ -406,6 +457,23 @@ function souvenirScreen(s) {
   html += `<p class="note">Clear every NPC menu backstage, yes or no. Standing on the button is not enough.</p>`;
   return html;
 }
+function planBScreen(item) {
+  const b = build(), next = nextItems(2);
+  let html = `<div class="block"><div class="label">Nothing for ${esc(item.n)} in this shop</div>`;
+  if (!next.length) return html + `<div class="tip"><b>Keep the gold.</b> ${esc(item.n)} is the last item on your list, so there is no other part worth buying.</div></div>
+    <button type="button" class="wide-btn" id="planb">Back to ${esc(item.n)}</button>`;
+  html += `<div class="tip"><b>Buy a part for one of your next items.</b> It is not wasted: with a part in your bag, that item shows up about 3 times as often.</div>`;
+  html += next.map(n => {
+    const head = `<div class="item-for">${esc(n.n)}<span>item ${b.indexOf(n) + 1} · ${gold(n.c)}</span></div>`;
+    const rows = n.parts.length ? itemParts(n).rows
+      : `<button type="button" class="part" data-have="${esc(n.n)}" aria-pressed="false"><span class="box">✓</span><span><span class="pn">The whole item</span><span class="sub">it has no parts</span></span><span class="pc">${gold(n.c)}</span></button>`;
+    return `<div class="item">${head}${rows}</div>`;
+  }).join("");
+  html += `<p class="note">Tap what you buy. It is kept for when you get to that item.</p></div>`;
+  html += `<div class="tip"><b>None of these either?</b> Keep the gold for the next shop. Leave the parts of items that are not on your list: they fill your shop with recipes you don't want.</div>`;
+  html += `<button type="button" class="wide-btn" id="planb">Back to ${esc(item.n)}</button>`;
+  return html;
+}
 function shopScreen(s) {
   const r = s.r, item = current(), b = build();
   let html = ticket(r.code, r.stage + " · shop", r.boss ? "Shop after the boss" : "Shop after " + r.name, true);
@@ -414,25 +482,23 @@ function shopScreen(s) {
     const ex = others().filter(e => !owned().includes(e.n));
     html += `<div class="tip"><b>Your build is done.</b> Spend gold on lives first${ex.length ? ", then pick one of these" : ""}.</div>`;
     if (ex.length) html += buildList(true, ex);
+  } else if (state.planB) {
+    html += planBScreen(item);
   } else {
     const idx = b.indexOf(item) + 1;
     const tag = idx ? `item ${idx} of ${b.length}` : "your own pick";
     const why = item.d == null ? "" : state.mode === "best" ? ` · ${gain(item.d)}` : ` · in ${Math.round(item.p)}% of builds`;
-    let left = item.c, cheapest = null;
-    const rows = item.parts.map((p, k) => {
-      const done = partDone(item, p, k);
-      if (done) left -= p.c || 0; else if (!p.own && (!cheapest || (p.c || 0) < cheapest.c)) cheapest = p;
-      const sub = p.own ? (done ? "you already have it" : "an earlier item of your build") : p.sub ? "made of " + p.sub.map(x => `${esc(x.n)} ${gold(x.c)}`).join(" + ") : "";
-      return `<button type="button" class="part" data-part="${k}" aria-pressed="${done}"${p.own ? " disabled" : ""}><span class="box">✓</span><span><span class="pn">${esc(p.n)}</span>${sub ? `<span class="sub">${sub}</span>` : ""}</span><span class="pc">${gold(p.c)}</span></button>`;
-    }).join("");
+    const v = itemParts(item);
     html += `<div class="block"><div class="label">Buy next · ${tag}${why}</div>
       <div class="item"><div class="item-head"><h2>${esc(item.n)}</h2><span class="cost">${gold(item.c)}</span></div>
-      ${rows}
-      <div class="item-foot">${item.parts.length ? `<div class="left">Still to pay<b>${gold(Math.max(0, left))}</b></div>` : ""}
+      ${v.rows}
+      <div class="item-foot">${item.parts.length ? `<div class="left">Still to pay<b>${gold(v.left)}</b></div>` : ""}
       <button type="button" class="got" id="got">I have ${esc(item.n)}</button></div></div>`;
-    if (item.parts.length) html += `<p class="note">Tap a part when you buy it.</p>`;
+    html += `<button type="button" class="wide-btn" id="planb">Not in this shop? Plan B</button>`;
+    if (item.parts.length) html += `<p class="note">Tap a part when you buy it. A part counts wherever the shop shows it, also inside another item.</p>`;
     html += `</div>`;
-    if (cheapest) html += `<div class="tip"><b>Not enough gold?</b> Buy one part, the cheapest you see${cheapest.c ? ` (${esc(cheapest.n)}, ${gold(cheapest.c)})` : ""}. With a part in your bag, ${esc(item.n)} comes back about 3 times as often. Don't pin it.</div>`;
+    if (v.recipeOnly) html += `<div class="tip"><b>Only the recipe is left.</b> Once you hold every other part, the recipe is in every shop. Buy it and ${esc(item.n)} is done.</div>`;
+    else if (v.cheapest) html += `<div class="tip"><b>Can't pay for all of it?</b> Buy one part: the cheapest${v.cheapest.c ? ` (${esc(v.cheapest.n)}, ${gold(v.cheapest.c)})` : ""}, a discounted one, or the one with the best augment. With a part in your bag, ${esc(item.n)} comes back about 3 times as often. Don't pin it.</div>`;
     if (item.into) html += `<p class="note">Keep it: it becomes ${esc(item.into)} later.</p>`;
   }
   html += say(r.shop.concat(r.last ? ["Reroll only here, and only for one item you need."] : ["No rerolls."]), "small");
@@ -462,9 +528,12 @@ function moreScreen() {
   </div></div></details>
   <details><summary>Shop rules</summary><div class="in"><ol class="plain">
     <li>Spend gold early. Saving before Boss 1 loses runs.</li>
-    <li>One item at a time.</li>
-    <li>Can't afford it? Buy one cheap part and the item comes back.</li>
-    <li>Never pin. Almost never reroll.</li>
+    <li>Work on one item. Any part of it counts, also when the shop shows that part inside another item.</li>
+    <li>Can't pay for it? Buy one part. With a part in your bag the item comes back about 3 times as often.</li>
+    <li>Nothing for it in the shop? Buy a part for the next item on your list instead of holding the gold.</li>
+    <li>Never buy parts of items that are not on your list. They fill your shop with recipes you don't want.</li>
+    <li>Never pin. A pin holds a shop slot, so you see fewer items, discounts and augments, and legendary augments come later. A part in your bag brings the item back anyway. The one exception: a big discount or a rare augment you can't pay for yet.</li>
+    <li>Almost never reroll.</li>
     <li>Buy souvenirs and augment upgraders when you see them.</li>
   </ol></div></details>
   </div>
@@ -495,7 +564,7 @@ function render() {
   }
   save();
 }
-function go(i) { state.i = Math.max(0, Math.min(STEPS.length - 1, i)); state.more = false; state.list = false; render(); $("main").scrollTop = 0; }
+function go(i) { state.i = Math.max(0, Math.min(STEPS.length - 1, i)); state.more = false; state.list = false; state.planB = false; render(); $("main").scrollTop = 0; }
 function newRun() { state.have[state.hero] = []; state.ticks[state.hero] = {}; delete state.target[state.hero]; go(0); }
 
 function fillJump() {
@@ -515,17 +584,15 @@ document.addEventListener("click", e => {
   else if (b.dataset.level != null) { state.level = +b.dataset.level; render(); $("main").scrollTop = 0; }
   else if (b.dataset.hero != null) { state.hero = b.dataset.hero; state.mode = ""; state.i = 0; state.more = false; render(); $("main").scrollTop = 0; }
   else if (b.dataset.mode) { const fresh = !state.mode; state.mode = b.dataset.mode; delete state.target[state.hero]; render(); if (fresh) $("main").scrollTop = 0; }
-  else if (b.dataset.part != null) {
-    const item = current(), t = ticksFor(item), k = +b.dataset.part, at = t.indexOf(k);
-    if (at >= 0) t.splice(at, 1); else t.push(k);
-    render();
-  }
+  else if (b.dataset.part != null) { const item = itemByName(b.dataset.item); if (item) { tapPart(item, b.dataset.part); render(); } }
+  else if (b.dataset.have) { owned().push(b.dataset.have); render(); }
+  else if (b.id === "planb") { state.planB = !state.planB; render(); $("main").scrollTop = 0; }
   else if (b.dataset.target) {
     const have = owned(), at = have.indexOf(b.dataset.target);
     if (at >= 0) have.splice(at, 1);            // tapped an item marked as owned: put it back on the list
-    state.target[state.hero] = b.dataset.target; state.list = false; render(); $("main").scrollTop = 0;
+    state.target[state.hero] = b.dataset.target; state.list = false; state.planB = false; render(); $("main").scrollTop = 0;
   }
-  else if (b.id === "got") { const item = current(); owned().push(item.n); delete state.target[state.hero]; render(); $("main").scrollTop = 0; }
+  else if (b.id === "got") { const item = current(); owned().push(item.n); delete state.target[state.hero]; state.planB = false; render(); $("main").scrollTop = 0; }
   else if (b.id === "who") { state.hero = ""; state.mode = ""; state.more = false; render(); $("main").scrollTop = 0; }
   else if (b.id === "more") { state.more = !state.more; render(); $("main").scrollTop = 0; }
   else if (b.id === "next") { if (state.more) { state.more = false; render(); } else if (state.i === STEPS.length - 1) newRun(); else go(state.i + 1); }

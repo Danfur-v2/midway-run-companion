@@ -1,6 +1,6 @@
 # Midway run companion
 
-A step-by-step page to keep beside Dota 2's Midway of Madness (Dark Carnival, Act II). Pick your level and hero, then tap through the run: what to do in each fight, and in each shop the one item to buy next with its parts. Covers Windranger, Legion Commander, Snapfire, Marci and Kunkka.
+A step-by-step page to keep beside Dota 2's Midway of Madness (Dark Carnival, Act II). Pick your level and hero, then tap through the run: what to do in each fight, and in each shop the one item to buy next with its parts, each one ticked as you buy it, and a plan B (parts for your next items) when the shop does not offer it. Covers Windranger, Legion Commander, Snapfire, Marci and Kunkka.
 
 - `index.html`: the page.
 - `data.js`: the numbers, built by `build_data.py`. Do not edit by hand.
